@@ -1,0 +1,459 @@
+@echo off
+cls
+goto MAIN
+
+
+rem
+rem %1 - variable name
+rem %2-x - allowed values
+rem
+:input_value
+   set __var_name=%1
+   set __values=
+   set __value=
+   set __res=
+   shift
+
+  :__allowed
+   set __values=%1 %__values%
+   shift
+   if not "%1"=="" goto __allowed
+
+   set /P __res=">
+  :Check_Value
+   for %%a in (%__values%) do if %%a==%__res% set __value=%__res%
+   if defined __value goto :__input_value_end
+
+   echo Value '%__res%' is incorrect
+   echo Enter valid value from [ %__values% ]:
+
+   set /P __res=">
+   goto Check_Value
+   :__input_value_end
+   set %__var_name%=%__value%
+goto :eof
+
+
+
+
+:MAIN
+set languages=en_US ru_RU de_DE et_EE
+set __CPU_type=p5 p6 k6
+set BIN=bin
+
+echo Build KolibriOS apps
+echo Enter valid language
+echo     [%languages%]
+call :input_value res %languages%
+echo lang fix %res% > lang.inc
+
+echo Enter CPU_type ("p5" for interrupt, "p6" for SYSENTER, "k6" for SYSCALL)
+call :input_value res %__CPU_type%
+echo __CPU_type fix %res% > config.inc
+
+for %%i in (%BIN% %BIN%\demos %BIN%\develop %BIN%\lib %BIN%\games %BIN%\network %BIN%\3d %BIN%\fonts %BIN%\nightbuild) do if not exist %%i mkdir %%i
+
+echo *
+echo Building system
+echo *
+fasm system\calendar\calendar.asm %BIN%\calendar
+fasm system\board\board.asm %BIN%\develop\board
+rem fasm system\commouse\trunk\commouse.asm %BIN%\commouse
+fasm system\cpu\cpu.asm %BIN%\cpu
+fasm testing\cpuid\cpuid.asm %BIN%\cpuid
+fasm system\skincfg\skincfg.asm %BIN%\skincfg
+fasm system\docpack\docpack.asm %BIN%\docpack
+fasm system\end\end.asm %BIN%\end
+fasm system\gmon\gmon.asm %BIN%\gmon
+fasm system\icon\icon.asm %BIN%\icon
+fasm testing\kbd\kbd.ASM %BIN%\kbd
+fasm system\launcher\launcher.asm %BIN%\launcher
+fasm system\menu\menu.asm %BIN%\@menu
+fasm testing\mgb\mgb.asm %BIN%\mgb
+fasm system\mousemul\mousemul.asm %BIN%\mousemul
+fasm system\taskbar\TASKBAR.ASM %BIN%\@TASKBAR
+fasm testing\pcidev\pcidev.asm %BIN%\pcidev
+rem fasm system\RB\trunk\@RB.ASM %BIN%\@RB
+fasm system\rdsave\rdsave.asm %BIN%\rdsave
+fasm system\run\run.asm %BIN%\run
+fasm system\setup\setup.asm %BIN%\setup
+rem fasm system\skinsel\skinsel.asm %BIN%\skinsel
+rem fasm system\ss\trunk\@ss.asm %BIN%\@ss
+rem fasm system\vrr\trunk\vrr.asm %BIN%\vrr
+rem fasm system\vrr_m\trunk\vrr_m.asm %BIN%\vrr_m
+fasm system\zkey\zkey.asm %BIN%\zkey
+
+echo *
+echo Building develop
+echo *
+rem fasm develop\cmd\trunk\cmd.asm %BIN%\cmd
+fasm develop\fasm\1.73\fasm.asm %BIN%\develop\fasm
+fasm develop\h2d2b\h2d2b.asm %BIN%\develop\h2d2b
+fasm develop\heed\heed.asm %BIN%\demos\heed
+rem fasm develop\hexview\trunk\hexview.asm hexview
+fasm develop\keyascii\keyascii.asm %BIN%\develop\keyascii
+fasm develop\mtdbg\mtdbg.asm %BIN%\develop\mtdbg
+rem fasm develop\param\trunk\param.asm param
+fasm develop\scancode\scancode.asm %BIN%\develop\scancode
+fasm develop\tinypad\tinypad.asm %BIN%\tinypad
+fasm develop\cObj\cObj.asm %BIN%\develop\cObj
+
+echo *
+echo Building systems libraries
+echo *
+fasm develop\libraries\box_lib\box_lib.asm %BIN%\lib\box_lib.obj
+fasm develop\libraries\console\console.asm %BIN%\lib\console.obj
+fasm develop\libraries\libs-dev\libgfx\libgfx.asm %BIN%\lib\libgfx.obj
+fasm develop\libraries\libs-dev\libimg\libimg.asm %BIN%\lib\libimg.obj
+fasm develop\libraries\libs-dev\libini\libini.asm %BIN%\lib\libini.obj
+fasm develop\libraries\libs-dev\libio\libio.asm %BIN%\lib\libio.obj
+
+echo *
+echo Building fs
+echo *
+rem fasm fs\copy2\trunk\copy2.asm %BIN%\copy2
+fasm fs\copyr\copyr.asm %BIN%\copyr
+fasm fs\kfar\kfar.asm %BIN%\kfar
+rem fasm fs\mfar\trunk\mfar.asm %BIN%\mfar
+rem fasm fs\sysxtree\trunk\sysxtree.asm %BIN%\sysxtree
+
+echo *
+echo Building network
+echo *
+fasm network\airc\trunk\airc.asm %BIN%\network\airc
+fasm network\arpstat\trunk\arpstat.asm %BIN%\network\arpstat
+fasm network\autodhcp\trunk\autodhcp.asm %BIN%\network\autodhcp
+fasm network\chess\trunk\chess.asm %BIN%\network\chess
+fasm network\dhcp\trunk\dhcp.asm %BIN%\network\dhcp
+fasm network\dnsr\trunk\dnsr.asm %BIN%\network\dnsr
+fasm network\ethstat\trunk\ethstat.asm %BIN%\network\ethstat
+fasm network\ftps\trunk\ftps.asm %BIN%\network\ftps
+fasm network\httpc\trunk\httpc.asm %BIN%\network\httpc
+fasm network\https\trunk\https.asm %BIN%\network\https
+fasm network\ipc\trunk\ipc.asm %BIN%\network\ipc
+fasm network\local\trunk\local.asm %BIN%\network\local
+fasm network\mp3s\trunk\mp3s.asm %BIN%\network\mp3s
+fasm network\netsendc\trunk\netsendc.asm %BIN%\network\netsendc
+fasm network\netsends\trunk\netsends.asm %BIN%\network\netsends
+fasm network\nntpc\trunk\nntpc.asm %BIN%\network\nntpc
+fasm network\popc\trunk\popc.asm %BIN%\network\popc
+fasm network\ppp\trunk\ppp.asm %BIN%\network\ppp
+fasm network\rccc\trunk\rccc.asm %BIN%\network\rccc
+fasm network\rccs\trunk\rccs.asm %BIN%\network\rccs
+fasm network\remote\trunk\remote.asm %BIN%\network\remote
+fasm network\smtps\trunk\smtps.asm %BIN%\network\smtps
+fasm network\stackcfg\trunk\stackcfg.asm %BIN%\network\stackcfg
+fasm network\telnet\trunk\telnet.asm %BIN%\network\telnet
+fasm network\terminal\trunk\terminal.asm %BIN%\network\terminal
+fasm network\tftpa\trunk\tftpa.asm %BIN%\network\tftpa
+fasm network\tftpc\trunk\tftpc.asm %BIN%\network\tftpc
+fasm network\VNCclient\VNCclient.asm %BIN%\network\VNCclient
+fasm network\ym\trunk\ym.asm %BIN%\network\ym
+
+echo *
+echo Building other
+echo *
+rem fasm other\archer\trunk\@rcher.asm %BIN%\@rcher
+fasm other\calc\calc.asm %BIN%\calc
+rem fasm other\mhc\trunk\mhc.asm %BIN%\mhc
+fasm other\period\period.asm %BIN%\period
+fasm other\rtfread\rtfread.asm %BIN%\rtfread
+
+echo *
+echo Building media
+echo *
+rem media\ac97snd\trunk\ac97snd.asm ac97snd
+fasm media\animage\animage.asm %BIN%\animage
+rem fasm media\cdp\trunk\cdp.asm %BIN%\cdp
+rem fasm media\gifview\trunk\gifview.asm %BIN%\gifview
+rem fasm media\iconedit\trunk\iconedit.asm %BIN%\iconedit
+rem fasm media\jpegview\trunk\jpegview.asm %BIN%\jpegview
+fasm media\midamp\midamp.asm %BIN%\midamp
+fasm media\midiplay\midiplay.asm %BIN%\midiplay
+rem fasm media\mixer\trunk\mixer.asm %BIN%\mixer
+rem fasm media\mv\trunk\mv.asm %BIN%\mv
+fasm media\pic4\pic4.asm %BIN%\pic4
+rem fasm media\sb\trunk\sb.asm %BIN%\sb
+fasm media\scrshoot\scrshoot.asm %BIN%\scrshoot
+
+echo *
+echo Building games
+echo *
+fasm games\15\trunk\15.asm %BIN%\games\15
+fasm games\arcanii\trunk\arcanii.asm %BIN%\games\arcanii
+fasm games\arcanoid\trunk\arcanoid.asm %BIN%\games\arcanoid
+pushd games\c4\trunk\
+nasmw -f bin -o ..\..\..\%BIN%\games\c4 c4.asm
+popd
+fasm games\freecell\freecell.asm %BIN%\games\freecell
+fasm games\mblocks\trunk\mblocks.asm %BIN%\games\mblocks
+fasm games\phenix\trunk\phenix.asm %BIN%\games\phenix
+fasm games\pipes\pipes.asm %BIN%\games\pipes
+fasm games\pong\trunk\pong.asm %BIN%\games\pong
+fasm games\pong3\trunk\pong3.asm %BIN%\games\pong3
+fasm games\snake\snake.asm %BIN%\games\snake
+copy games\snake\snake.ini %BIN%\games\snake.ini
+fasm games\tanks\trunk\tanks.asm %BIN%\games\tanks
+fasm games\tetris\trunk\tetris.asm %BIN%\games\tetris
+rem fasm games\hunter\trunk\hunter.asm %BIN%\games\hunter
+
+echo *
+echo Building demos
+echo *
+fasm demos\3dcube2\3dcube2.asm %BIN%\3d\3dcube2
+rem fasm demos\3detx60b\3detx60b.asm %BIN%\3d\3detx60b
+fasm demos\3dtcub10\3dtcub10.asm %BIN%\3d\3dtcub10
+pushd demos\aclock\
+nasmw -t -f bin -o ..\..\..\%BIN%\demos\aclock aclock.asm
+popd
+fasm demos\bcdclk\bcdclk.asm %BIN%\demos\bcdclk
+rem fasm demos\bgitest\trunk\bgitest.asm %BIN%\fonts\bgitest
+fasm demos\colorref\colorref.asm %BIN%\demos\colorref
+fasm demos\crownscr\crownscr.asm %BIN%\3d\crownscr
+fasm demos\cslide\cslide.asm %BIN%\demos\cslide
+fasm demos\eyes\eyes.asm %BIN%\demos\eyes
+fasm demos\fire\fire.asm %BIN%\demos\fire
+fasm demos\fire2\fire2.asm %BIN%\demos\fire2
+fasm demos\firework\firework.asm %BIN%\demos\firework
+fasm demos\free3d04\free3d04.asm %BIN%\3d\free3d04
+rem fasm demos\magnify\trunk\magnify.asm %BIN%\magnify
+fasm demos\movback\movback.asm %BIN%\demos\movback
+fasm demos\plasma\plasma.asm %BIN%\demos\plasma
+fasm demos\timer\timer.asm %BIN%\demos\timer
+fasm demos\tinyfrac\tinyfrac.asm %BIN%\demos\tinyfrac
+fasm demos\transp\transp.asm %BIN%\demos\transp
+fasm demos\trantest\trantest.asm %BIN%\demos\trantest
+fasm demos\tube\tube.asm %BIN%\demos\tube
+fasm demos\unvwater\unvwater.asm %BIN%\demos\unvwater
+
+echo *
+echo Building depend application for fdd's nightbuild
+echo *
+echo __nightbuild fix yes >> config.inc
+fasm media\kiv\kiv.asm %BIN%\nightbuild\kiv
+fasm media\scrshoot\scrshoot.asm %BIN%\nightbuild\scrshoot
+fasm media\animage\animage.asm %BIN%\nightbuild\animage
+fasm media\midamp\midamp.asm %BIN%\nightbuild\midamp
+fasm develop\heed\heed.asm %BIN%\nightbuild\heed
+fasm develop\tinypad\tinypad.asm %BIN%\nightbuild\tinypad
+fasm system\skincfg\skincfg.asm %BIN%\nightbuild\skincfg
+fasm system\hdd_info\hdd_info.asm %BIN%\nightbuild\hdd_info
+fasm testing\mgb\mgb.asm %BIN%\nightbuild\mgb
+fasm system\rdsave\rdsave.asm %BIN%\nightbuild\rdsave
+fasm other\kpack\kpack.asm %BIN%\nightbuild\kpack
+fasm other\rtfread\rtfread.asm %BIN%\nightbuild\rtfread
+;restore
+echo __CPU_type fix %res% > config.inc
+erase lang.inc
+
+echo *
+echo Finished building
+echo *
+
+
+kpack /nologo 2> nul
+if "%errorlevel%"=="9009" (
+echo   *** NOTICE ***
+echo If you want to pack all applications you may
+echo place "kpack" in accessible directory.
+echo You can download that tool from http://diamondz.land.ru/
+goto END
+)
+
+echo Kpack KolibriOS apps?
+echo
+
+set /P res=[y/n]?
+
+if "%res%"=="y" (
+
+echo *
+echo Compressing system
+echo *
+kpack %BIN%\calendar
+kpack %BIN%\develop\board
+kpack %BIN%\cpu
+kpack %BIN%\cpuid
+kpack %BIN%\skincfg
+kpack %BIN%\docpack
+kpack %BIN%\end
+kpack %BIN%\gmon
+kpack %BIN%\icon
+kpack %BIN%\kbd
+kpack %BIN%\launcher
+kpack %BIN%\menu
+kpack %BIN%\mgb
+kpack %BIN%\@TASKBAR
+kpack %BIN%\pcidev
+kpack %BIN%\@RB
+kpack %BIN%\rdsave
+kpack %BIN%\run
+kpack %BIN%\setup
+kpack %BIN%\skinsel
+kpack %BIN%\@ss
+kpack %BIN%\vrr
+kpack %BIN%\vrr_m
+kpack %BIN%\zkey
+
+echo *
+echo Compressing develop
+echo *
+
+rem kpack %BIN%\cmd
+kpack %BIN%\develop\fasm
+kpack %BIN%\develop\h2d2b
+kpack %BIN%\demos\heed
+kpack %BIN%\develop\keyascii
+kpack %BIN%\develop\mtdbg
+kpack %BIN%\develop\scancode
+
+echo *
+echo Compressing libraries
+echo *
+
+kpack %BIN%\lib\box_lib.obj
+kpack %BIN%\lib\console.obj
+kpack %BIN%\lib\libsgfx.obj
+kpack %BIN%\lib\libimg.obj
+kpack %BIN%\lib\libini.obj
+kpack %BIN%\lib\libio.obj
+
+
+echo *
+echo Compressing fs
+echo *
+
+rem kpack %BIN%\copy2
+kpack %BIN%\copyr
+kpack %BIN%\kfar
+rem kpack %BIN%\sysxtree
+
+echo *
+echo Compressing network
+echo *
+
+kpack %BIN%\network\airc
+kpack %BIN%\network\arpstat
+kpack %BIN%\network\autodhcp
+kpack %BIN%\network\chess
+kpack %BIN%\network\dhcp
+kpack %BIN%\network\dnsr
+kpack %BIN%\network\ethstat
+kpack %BIN%\network\httpc
+kpack %BIN%\network\https
+kpack %BIN%\network\ipc
+kpack %BIN%\network\local
+kpack %BIN%\network\netsendc
+kpack %BIN%\network\netsends
+kpack %BIN%\network\nntpc
+kpack %BIN%\network\popc
+kpack %BIN%\network\ppp
+kpack %BIN%\network\rccc
+kpack %BIN%\network\rccs
+kpack %BIN%\network\remote
+kpack %BIN%\network\smtps
+kpack %BIN%\network\stackcfg
+kpack %BIN%\network\telnet
+kpack %BIN%\network\terminal
+kpack %BIN%\network\tftpa
+kpack %BIN%\network\tftpc
+kpack %BIN%\network\VNCclient
+kpack %BIN%\network\ym
+
+echo *
+echo Compressing other
+echo *
+
+rem kpack %BIN%\@rcher
+kpack %BIN%\calc
+rem kpack %BIN%\mhc
+kpack %BIN%\period
+kpack %BIN%\rtfread
+
+echo *
+echo Compressing media
+echo *
+
+kpack %BIN%\animage
+rem kpack %BIN%\cdp
+rem kpack %BIN%\gifview
+rem kpack %BIN%\iconedit
+rem kpack %BIN%\jpegview
+kpack %BIN%\midamp
+kpack %BIN%\midiplay
+kpack %BIN%\mixer
+kpack %BIN%\mp3s
+kpack %BIN%\mv
+kpack %BIN%\pic4
+kpack %BIN%\sb
+kpack %BIN%\scrshoot
+
+echo *
+echo Compressing games
+echo *
+
+kpack %BIN%\games\15
+kpack %BIN%\games\arcanii
+kpack %BIN%\games\arcanoid
+kpack %BIN%\games\freecell
+kpack %BIN%\games\mblocks
+kpack %BIN%\games\phenix
+kpack %BIN%\games\pipes
+kpack %BIN%\games\pong
+kpack %BIN%\games\pong3
+kpack %BIN%\games\tanks
+kpack %BIN%\games\tetris
+
+echo *
+echo Compressing demos
+echo *
+
+kpack %BIN%\3d\3dcube2
+kpack %BIN%\3d\3dtcub10
+kpack %BIN%\demos\aclock
+kpack %BIN%\demos\bcdclk
+kpack %BIN%\fonts\bgitest
+kpack %BIN%\demos\colorref
+kpack %BIN%\3d\crownscr
+kpack %BIN%\demos\cslide
+kpack %BIN%\demos\eyes
+kpack %BIN%\demos\fire
+kpack %BIN%\demos\fire2
+kpack %BIN%\demos\firework
+kpack %BIN%\3d\free3d04
+kpack %BIN%\magnify
+kpack %BIN%\demos\movback
+kpack %BIN%\demos\plasma
+kpack %BIN%\demos\timer
+kpack %BIN%\demos\tinyfrac
+kpack %BIN%\demos\transp
+kpack %BIN%\demos\trantest
+kpack %BIN%\demos\tube
+kpack %BIN%\demos\unvwater
+
+echo *
+echo Compressing nightbuild
+echo *
+kpack %BIN%\nightbuild\kiv
+kpack %BIN%\nightbuild\scrshoot
+kpack %BIN%\nightbuild\animage
+kpack %BIN%\nightbuild\midamp
+kpack %BIN%\nightbuild\heed
+kpack %BIN%\nightbuild\tinypad
+kpack %BIN%\nightbuild\skincfg
+kpack %BIN%\nightbuild\hdd_info
+kpack %BIN%\nightbuild\mgb
+kpack %BIN%\nightbuild\rdsave
+kpack %BIN%\nightbuild\kpack
+kpack %BIN%\nightbuild\rtfread
+
+echo *
+echo Compressing complete
+echo *
+)
+
+:END
+echo *
+echo Done. Thanks for your choice ;)
+echo *
+pause

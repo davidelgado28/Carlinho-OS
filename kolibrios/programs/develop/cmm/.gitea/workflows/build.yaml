@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 KolibriOS team
+
+# The KolibriOS-native compiler is not built here: it links against the
+# KolibriOS SDK, so the main repository builds it from these sources.
+# There is no x86_64 target either, see README.
+
+name: 'Build'
+
+on:
+  push:
+    branches:
+      - 'main'
+  pull_request:
+
+jobs:
+  build:
+    name: 'Build (${{ matrix.name }})'
+    runs-on: kolibri-toolchain
+
+    strategy:
+      fail-fast: false   # one broken target must not hide the other
+      matrix:
+        include:
+          - name: linux-i386
+            makefile: Makefile.lin32
+            binary: c--
+          - name: windows-i386
+            makefile: Makefile.win32
+            binary: c--.exe
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      # the runner carries no mingw, and the C-only package has no cc1plus
+      - name: Install the Windows cross compiler
+        if: matrix.name == 'windows-i386'
+        run: apt-get update && apt-get install -y g++-mingw-w64-i686
+
+      - name: Build
+        run: make -f ${{ matrix.makefile }}
+
+      - uses: actions/upload-artifact@v3
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ matrix.binary }}

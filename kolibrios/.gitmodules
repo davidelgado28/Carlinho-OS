@@ -1,0 +1,16 @@
+[submodule "programs/develop/cmm"]
+	path = programs/develop/cmm
+	url = https://git.kolibrios.org/KolibriOS/cmm.git
+	branch = main
+[submodule "programs/develop/oberon07"]
+	path = programs/develop/oberon07
+	url = https://git.kolibrios.org/KolibriOS/oberon-07-compiler.git
+	branch = master
+[submodule "programs/cmm"]
+	path = programs/cmm
+	url = https://git.kolibrios.org/KolibriOS/cmm_apps.git
+	branch = main
+[submodule "programs/other/kterm"]
+	path = programs/other/kterm
+	url = https://git.kolibrios.org/b00bl1k/kterm.git
+	branch = master

@@ -1,0 +1,6 @@
+if tup.getconfig("NO_GCC") ~= "" then return end
+tup.include(HELPERDIR .. "/use_gcc.lua")
+tup.include(HELPERDIR .. "/use_newlib.lua")
+INCLUDES = INCLUDES .. " -I../include"
+compile_gcc("*.c")
+tup.rule(OBJS, "kos32-ar rcs %o %f", {"../lib/libTinyGL.a", "../<>"})

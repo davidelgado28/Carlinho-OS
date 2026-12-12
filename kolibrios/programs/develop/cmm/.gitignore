@@ -1,0 +1,6 @@
+*.o
+/c--
+/c--.exe
+/c--.elf
+/c--.elf64
+warning.txt
