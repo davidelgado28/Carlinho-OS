@@ -1,81 +1,34 @@
-# Carlinho OS
+# CarlinhoOS
 
-A minimalist 32-bit (x86) educational operating system designed as a tribute to vintage BLIS/COBOL mainframe operating systems. **Carlinho OS** boots directly into VGA text mode, operating entirely on bare-metal without standard libraries or Linux dependencies, presenting a retro business/data processing interface.
+CarlinhoOS is a source copy derived from KolibriOS. This directory contains
+the complete operating-system source snapshot, including the available
+submodule contents. It retains KolibriOS's compact x86 kernel and native
+program format; the original build instructions are in [`build.txt`](build.txt).
 
-## Creator
+The default image uses the CarlinhoOS wallpaper and the existing Yaru Dark
+window skin. Original license and attribution files remain in this tree.
 
-* **David Carlos Miranda Delgado**
-* *Student of the Integrated High School Technical Course at IFSULDEMINAS - Campus Poços de Caldas*
+[![License](https://img.shields.io/badge/License-GPL%202.0-green)](./COPYING.TXT)
+[![Build system](https://git.kolibrios.org/KolibriOS/kolibrios/actions/workflows/build.yaml/badge.svg)](https://git.kolibrios.org/KolibriOS/kolibrios/actions)
 
----
+KolibriOS is a hobby operating system for x86-compatible computers, which is currently being developed by a small but passionate team of enthusiasts.
 
-## Architecture & How It Works
+Its kernel, most drivers, and many programs are written entirely in [FASM](https://flatassembler.net/) assembly language, making them very compact and lean on system resources.
 
-Carlinho OS follows a classic 32-bit x86 architecture boot sequence using the Multiboot standard:
+Based on [MenuetOS](https://www.menuetos.net/), it uses its own standards and is NOT fully POSIX or UNIX compliant.
 
-1. **Bootstrap (`boot.asm`)**: Written in NASM Assembly, it provides the Multiboot header, sets up a 16 KiB stack, and jumps directly to the C kernel entry point (`kernel_main`).
-2. **Core Kernel (`kernel.c`)**: A freestanding C program that bypasses any standard C library. It maps directly to the VGA text buffer at memory address `0xB8000`, clears the screen with a classic mainframe blue background, and renders a business-oriented text menu and status bar.
-3. **Linker Script (`linker.ld`)**: Organizes the binary sections (`.text`, `.rodata`, `.data`, `.bss`) starting at the standard `1MB` virtual memory address required by Multiboot.
-4. **GRUB Bootloader (`grub.cfg`)**: Configures the GRUB bootloader to automatically load the kernel binary into memory.
-5. **Automation & CI/CD (`Makefile` & GitHub Actions)**: The build pipeline compiles the assembly and C source files with cross-compilation flags (`-m32`, `-ffreestanding`), links them using `ld`, verifies Multiboot compliance with `grub-file`, and packages everything into a bootable ISO image via `grub-mkrescue`.
+## Website
 
----
+Visit the [official KolibriOS website](https://kolibrios.org) for more information, downloads, and documentation.
 
-## System Requirements
+## Contributing
 
-* **CPU**: 1 vCPU (Single-Core; runs entirely on the bootstrap processor).
-* **RAM**: 16 MB to 32 MB is more than enough.
-* **Storage**: The generated bootable ISO (`carlinho-os.iso`) is approximately **2 MB to 5 MB**.
+We would appreciate any participation in the project and always welcome new users and contributors.
 
----
+Detailed instructions for the contribution process can be found in the [contributing guide](./CONTRIBUTING.md).
 
-## Project Structure
+Common list of tasks, issues and enhancement proposals can be found on [this page](https://git.kolibrios.org/KolibriOS/kolibrios/issues).
 
-```text
-.
-├── .github/
-│   └── workflows/
-│       └── build.yml      # GitHub Actions CI workflow for automated ISO compilation
-├── boot.asm               # Multiboot assembly entry point (32-bit)
-├── kernel.c               # Core C kernel with VGA text-mode business interface
-├── linker.ld              # GNU Linker script (loads at 1MB)
-├── grub.cfg               # GRUB configuration file
-└── Makefile               # Build automation script
-```
+## Special thanks
 
----
-
-## Building Locally
-
-### Prerequisites
-To build the ISO locally on an Ubuntu/Debian-based system, install the required toolchain:
-```bash
-sudo apt-get update
-sudo apt-get install -y gcc-multilib nasm xorriso grub-pc-bin mtools
-```
-
-### Compilation
-Run the `make` command to compile and generate `carlinho-os.iso`:
-```bash
-make
-```
-
-To clean up build artifacts:
-```bash
-make clean
-```
-
----
-
-## Running in an Emulator (QEMU)
-
-You can easily test the generated ISO image using QEMU:
-```bash
-qemu-system-i386 -cdrom carlinho-os.iso -m 32
-```
-
----
-
-## CI/CD Pipeline
-
-The project includes a fully automated GitHub Actions workflow (`.github/workflows/build.yml`) that triggers on every push or pull request. It spins up an Ubuntu environment, installs all cross-compilation and packaging dependencies, builds the ISO, and uploads `carlinho-os.iso` as a downloadable artifact.
+The KolibriOS team expresses special thanks to the author of the 32-bit **MenuetOS**, [Ville Turjanmaa](https://www.menuetos.net/contact.htm). We also want to note that all **MenuetOS** copyrights have been preserved.
