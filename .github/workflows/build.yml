@@ -1,0 +1,84 @@
+name: Build CarlinhoOS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    container:
+      image: git.kolibrios.org/kolibrios/toolchain-container
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [en_US, ru_RU, es_ES]
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Configure build variant
+        shell: bash
+        env:
+          LANG_VARIANT: ${{ matrix.language }}
+        run: |
+          printf '%s\n' \
+            'CONFIG_KPACK_CMD= && kpack --nologo %o' \
+            'CONFIG_KERPACK_CMD= && kerpack %o' \
+            "CONFIG_PESTRIP_CMD= && EXENAME=%o fasm $GITHUB_WORKSPACE/data/common/pestrip.asm %o" \
+            'CONFIG_NO_MSVC=full' \
+            "CONFIG_LANG=$LANG_VARIANT" \
+            "CONFIG_BUILD_TYPE=$LANG_VARIANT" > "$LANG_VARIANT.config"
+
+          export ROOT="$GITHUB_WORKSPACE"
+          tup init
+          tup variant "$LANG_VARIANT.config"
+
+      - name: Build bootable images
+        shell: bash
+        env:
+          LANG_VARIANT: ${{ matrix.language }}
+        run: |
+          set -o pipefail
+          export ROOT="$GITHUB_WORKSPACE"
+          export PATH="/home/autobuild/tools/win32/bin:$PATH"
+          export KOLIBRIOS_BUILD_OFFSET=0
+          export KOLIBRIOS_BUILD_CMTID="0x$(git rev-parse --short=8 HEAD)"
+          export KOLIBRIOS_BUILD_TIME="$(date -u +%Y%m%d%H%M)"
+          tup "build-$LANG_VARIANT" 2>&1 | tee build.log
+
+      - name: Stage images and checksums
+        shell: bash
+        env:
+          LANG_VARIANT: ${{ matrix.language }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for extension in img iso raw; do
+            install -m 0644 \
+              "build-$LANG_VARIANT/data/kolibri.$extension" \
+              "dist/CarlinhoOS-$LANG_VARIANT.$extension"
+          done
+          (
+            cd dist
+            sha256sum "CarlinhoOS-$LANG_VARIANT."{img,iso,raw} \
+              > "CarlinhoOS-$LANG_VARIANT.sha256"
+          )
+          install -m 0644 build.log "dist/CarlinhoOS-$LANG_VARIANT.build.log"
+
+      - name: Upload bootable images
+        uses: actions/upload-artifact@v4
+        with:
+          name: CarlinhoOS-${{ matrix.language }}
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30

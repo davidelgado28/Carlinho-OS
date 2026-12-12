@@ -7,7 +7,10 @@ program format; the original build instructions are in [`build.txt`](build.txt).
 
 The default image uses the CarlinhoOS wallpaper and the existing Yaru Dark
 window skin. Original license and attribution files remain in this tree.
+GitHub Actions builds the English, Russian, and Spanish images from
+`.github/workflows/build.yml` and publishes them as workflow artifacts.
 
+[![Build CarlinhoOS](https://github.com/davidelgado28/Carlinho-OS/actions/workflows/build.yml/badge.svg)](https://github.com/davidelgado28/Carlinho-OS/actions/workflows/build.yml)
 [![License](https://img.shields.io/badge/License-GPL%202.0-green)](./COPYING.TXT)
 [![Build system](https://git.kolibrios.org/KolibriOS/kolibrios/actions/workflows/build.yaml/badge.svg)](https://git.kolibrios.org/KolibriOS/kolibrios/actions)
 
