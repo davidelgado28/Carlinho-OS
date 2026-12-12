@@ -1,0 +1,110 @@
+#include "distance_meter.h"
+
+DistanceMeter distanceMeter;
+
+void distanceMeterInit() {
+	// in BSS: everything not set here starts at zero
+	distanceMeter.maxScore = 99999; // 10^DM_MAX_DISTANCE_UNITS - 1
+	distanceMeter.maxScoreUnits = DM_MAX_DISTANCE_UNITS;
+	for (int i = 0; i < distanceMeter.maxScoreUnits; i++) {
+		distanceMeterDraw(i, 0, false);
+	}
+}
+
+void distanceMeterDraw(int digitPos, int value, bool opt_highscore) {
+	int dx = DM_X;
+	if (opt_highscore) {
+		dx -= (distanceMeter.maxScoreUnits * 2) * DM_WIDTH;
+	}
+	graphicsBlitAtlasImage(
+		DM_WIDTH * value + ATLAS_TEXT_SPRITE_X,
+		0 + ATLAS_TEXT_SPRITE_Y,
+		digitPos * DM_DEST_WIDTH + dx,
+		DM_Y * 2, // chrome translates by y and then draws at targetY == y
+		DM_WIDTH,
+		DM_HEIGHT
+	);
+}
+
+void distanceMeterDrawHighScore() {
+	for (int i = distanceMeter.highScoreLen - 1; i >= 0; i--) {
+		distanceMeterDraw(i, distanceMeter.highScore[i] > 12 ? distanceMeter.highScore[i] - '0' : distanceMeter.highScore[i], true);
+	}
+}
+
+void distanceMeterSetHighScore(int _distance) {
+	int distance = distanceMeterGetActualDistance(_distance);
+	distanceMeter.highScore[0] = 10;
+	distanceMeter.highScore[1] = 11;
+	distanceMeter.highScore[2] = 12;
+	intToStr(distance, distanceMeter.maxScoreUnits, distanceMeter.highScore + 3);
+	distanceMeter.highScoreLen = 3 + distanceMeter.maxScoreUnits;
+}
+
+void distanceMeterReset() {
+	distanceMeterUpdate(0, 0);
+	distanceMeter.achievement = false;
+}
+
+int distanceMeterGetActualDistance(int distance) {
+	// round(distance * 0.025); 0.025 == 1/40
+	return (distance + 20) / 40;
+}
+
+bool distanceMeterUpdate(int deltaTime, int _distance) {
+	bool paint = true;
+	bool playSound = false;
+	int distance = _distance;
+	if (!distanceMeter.achievement) {
+		distance = distanceMeterGetActualDistance(distance);
+		// check if score has gone beyond the initial digit count.
+		if (distance > distanceMeter.maxScore && distanceMeter.maxScoreUnits == DM_MAX_DISTANCE_UNITS) {
+			distanceMeter.maxScoreUnits++;
+			distanceMeter.maxScore = distanceMeter.maxScore * 10 + 9;
+		}
+
+		if (distance > 0) {
+			// Acheivement unlocked
+			if (distance % DM_ACHIEVEMENT_DISTANCE == 0) {
+				// Flash score and play sound
+				distanceMeter.achievement = true;
+				distanceMeter.flashTimer = 0;
+				playSound = true;
+			}
+			// Create a string representation of the distance with leading 0.
+			intToStr(distance, distanceMeter.maxScoreUnits, distanceMeter.digits);
+		}
+		else {
+			intToStr(0, distanceMeter.maxScoreUnits, distanceMeter.digits);
+		}
+	}
+	else {
+		// Control flashing of the score on reaching acheivement.
+		if (distanceMeter.flashIterations <= DM_FLASH_ITERATIONS) {
+			distanceMeter.flashTimer += deltaTime;
+
+			if (distanceMeter.flashTimer < DM_FLASH_DURATION) {
+				paint = false;
+			}
+			else if (distanceMeter.flashTimer > DM_FLASH_DURATION * 2) {
+				distanceMeter.flashTimer = 0;
+				distanceMeter.flashIterations++;
+			}
+		}
+		else {
+			distanceMeter.achievement = false;
+			distanceMeter.flashIterations = 0;
+			distanceMeter.flashTimer = 0;
+		}
+	}
+
+	// Draw the digits if not flashing
+	if (paint) {
+		for (int i = distanceMeter.maxScoreUnits - 1; i >= 0; i--) {
+			distanceMeterDraw(i, (int)distanceMeter.digits[i] - '0', false);
+		}
+	}
+
+	distanceMeterDrawHighScore();
+	return playSound;
+}

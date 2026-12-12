@@ -1,0 +1,60 @@
+### Copy as tup.config and modify according to your needs.
+### tup.config should be in the same directory where you have said "tup init".
+### If there are several directories, tup.config-s are independent.
+
+### Generic configuration
+### interface language: en [default], ru, et, it, sp
+# CONFIG_LANG=en
+
+### Installed compilers.
+### Setting a variable to any non-empty value
+### prevents calls to the corresponding compiler
+### and disables build of corresponding binaries.
+### The concrete value matters only if CONFIG_BUILD_TYPE is also set;
+### "full" means that binaries will be excluded from final images,
+### anything other means that you have obtained binaries in some other way
+### and still want to have them in final images.
+# CONFIG_NO_FASM=full
+# CONFIG_NO_NASM=full
+# CONFIG_NO_JWASM=full
+# CONFIG_NO_GCC=full
+# CONFIG_NO_MSVC=full
+# CONFIG_NO_CMM=full
+# CONFIG_NO_TCC=full
+# CONFIG_NO_OB07=full
+### Path to gcc toolchain library with -lgcc.
+### Normally, you should not modify it,
+### since the toolchain assumes the fixed path anyway.
+### default Windows variant
+# CONFIG_TOOLCHAIN_LIBPATH=C:\MinGW\msys\1.0\home\autobuild\tools\win32\mingw32\lib
+### default Linux variant
+# CONFIG_TOOLCHAIN_LIBPATH=/home/autobuild/tools/win32/mingw32/lib
+
+### Optional postprocessing of binaries, where applicable.
+### By default, no postprocessing is used.
+### Windows variants
+# CONFIG_KPACK_CMD=&& kpack /nologo "%o"
+# CONFIG_KERPACK_CMD=&& kerpack %o
+# CONFIG_PESTRIP_CMD=&&set EXENAME=%o&&fasm $(ROOT)/data/common/pestrip.asm %o
+### Linux variants
+# CONFIG_KPACK_CMD=&& kpack --nologo "%o"
+# CONFIG_KERPACK_CMD=&& kerpack %o
+# CONFIG_PESTRIP_CMD=&& EXENAME=%o fasm $(ROOT)/data/common/pestrip.asm %o
+
+### BUILD_TYPE, if set, enables building kolibri.img, kolibri.iso and
+### kolibri.raw.
+### Must match subdirectory name in $(ROOT)/data.
+### Requires Linux.
+# CONFIG_BUILD_TYPE=eng
+
+### You can override the directory containing helper scripts.
+### This can be useful for specific builds—for example, if you want
+### to use custom scripts without modifying the repository.
+### The same result can be achieved by defining a global variable HELPERDIR
+### in a Tuprules.lua file located above the current repository root:
+### ├── .tup
+### ├── custom_HELPERDIR
+### ├── kolibrios
+### └── Tuprules.lua
+###
+# CONFIG_HELPERDIR=.

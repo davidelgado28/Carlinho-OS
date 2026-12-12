@@ -1,0 +1,35 @@
+====Leency====
+
+v0.62 (21/03/2025)
+- proper window rolling up fix
+- bigger cells and fonts
+- add icon to a new game button
+- better alignment of ui elements in header
+
+v0.52 (16/12/2008)
+- window rolling up fix
+
+v0.51 (16/12/2008)
+- fixed one small bug with changing window mode
+
+
+=====Ivan Poddubny=====
+
+v0.5 (2004)
+- stable version
+
+v0.3a (11/08/2003)
+ - fixed a bug on old kernels
+
+v0.3 (09/08/2003)
+ - fixed some bugs
+ - new timer
+ - better random number generator
+ - user can't blow up after first mouse click
+ - uses system colors
+
+v0.2 (29/06/2003)
+ - fixed a lot of bugs
+
+v0.1 (22/06/2003)
+ - first public version

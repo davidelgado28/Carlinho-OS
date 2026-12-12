@@ -1,0 +1,933 @@
+; SPDX-License-Identifier: NOASSERTION
+;
+
+; Text encoded with Code Page 866 - Cyrillic
+
+
+;CNC CONTROL
+;Igor Afanasyev (aka IgorA) and Sergey Efremenkov (aka theonlymirage), 2020
+
+;02.10.18 - Only prototype UI
+;08.10.18 - Add ComboBox (Button + KMenu), small text
+
+format binary as ""
+use32
+	org 0
+	db 'MENUET01'
+	dd 1,start,i_end,mem,stacktop,file_name,sys_path
+
+include '../../macros.inc'
+include '../../proc32.inc'
+include '../../KOSfuncs.inc'
+include '../../load_img.inc'
+include '../../load_lib.mac'
+include '../../develop/libraries/libs-dev/libimg/libimg.inc'
+include '../../develop/libraries/box_lib/box_lib.mac'
+include 'lang.inc'
+include 'cnc_control.inc'
+include '../../develop/info3ds/info_fun_float.inc'
+
+KMENUITEM_NORMAL equ 0
+KMENUITEM_SUBMENU equ 1
+KMENUITEM_SEPARATOR equ 2
+
+@use_library mem.Alloc,mem.Free,mem.ReAlloc,dll.Load
+caption db 'CNC Control 18.12.20',0 ;подпись окна
+
+run_file_70 FileInfoBlock
+
+offs_last_timer dd 0 ;последний сдвиг показаный в функции таймера
+
+IMAGE_TOOLBAR_ICON_SIZE equ 16*16*3
+image_data_toolbar dd 0 ;указатель на временную память. для нужен преобразования изображения
+icon_tl_sys dd 0 ;указатель на память для хранения системных иконок
+icon_toolbar dd 0 ;указатель на память для хранения иконок объектов
+
+align 4
+start:
+	;--- copy cmd line ---
+	mov esi,file_name
+	mov edi,openfile_path
+@@:
+	lodsd
+	or eax,eax
+	jz @f ;выход, если 0
+	stosd
+	jmp @b
+@@:
+	stosd
+
+	load_libraries l_libs_start,l_libs_end
+	;проверка на сколько удачно загузилась библиотека
+	mov	ebp,lib_0
+	cmp	dword [ebp+ll_struc_size-4],0
+	jz	@f
+		mcall SF_TERMINATE_PROCESS
+	@@:
+	mcall SF_STYLE_SETTINGS,SSF_GET_COLORS,sc,sizeof.system_colors
+	mcall SF_SET_EVENTS_MASK,0xC0000027
+	stdcall [OpenDialog_Init],OpenDialog_data ;подготовка диалога
+
+	stdcall [buf2d_create], buf_0 ;создание буфера
+
+	;шрифт делаем до создания панели (для экономии указателя image_data_toolbar)
+	include_image_file '..\..\fs\kfar\font6x9.bmp', image_data_toolbar, buf_1.w,buf_1.h
+	stdcall [buf2d_create_f_img], buf_1,[image_data_toolbar] ;создаем буфер
+	stdcall mem.Free,[image_data_toolbar] ;освобождаем память
+	stdcall [buf2d_conv_24_to_8], buf_1,1 ;делаем буфер прозрачности 8 бит
+	stdcall [buf2d_convert_text_matrix], buf_1
+	mov eax,[buf_1.h]
+	shr eax,8
+	mov [font_h],eax
+
+	include_image_file 'toolbar.png', image_data_toolbar
+
+	;*** установка времени для таймера
+	mcall SF_SYSTEM_GET,SSF_TIME_COUNT
+	mov [last_time],eax
+
+        ;call but_new_file
+        option_boxes_set_sys_color sc,opt_grlist1
+
+        ;progress bar
+        mov    [pb.left],           dword  50
+        mov    [pb.top],            dword  30
+        mov    [pb.width],          dword  350
+        mov    [pb.height],         dword  17
+        mov    [pb.max],            dword  100;599
+        mov    [pb.min],            dword  0 ;-397
+        mov    [pb.value],          dword  0 ;-397
+        mov    [pb.back_color],     dword 00C8D0D4h
+        mov    [pb.progress_color], dword 8072B7EBh
+        mov    [pb.frame_color],    dword 00406175h
+
+        ;port menu
+        stdcall [kmenu_init], sc    ;kmenu initialisation
+        ;stdcall [ksubmenu_new]
+        ;mov [main_menu], eax
+
+        stdcall [ksubmenu_new]
+        mov [port_menu], eax
+        stdcall [kmenuitem_new], KMENUITEM_NORMAL, sz_COMport, 110
+        stdcall [ksubmenu_add], [port_menu], eax
+        stdcall [kmenuitem_new], KMENUITEM_NORMAL, sz_USBport, 111
+        stdcall [ksubmenu_add], [port_menu], eax
+        ;stdcall [kmenuitem_new], KMENUITEM_SEPARATOR, 0, 0
+        ;stdcall [ksubmenu_add], [port_menu], eax
+        ;stdcall [kmenuitem_new], KMENUITEM_NORMAL, sz_OTHERport, 112
+        ;stdcall [ksubmenu_add], [port_menu], eax
+        stdcall [kmenuitem_new], KMENUITEM_SUBMENU, sz_PortMenu, [port_menu]
+        ;stdcall [ksubmenu_add], [main_menu], eax
+
+	;open file from cmd line
+	cmp dword[openfile_path],0
+	je @f
+		call but_open_file.no_dlg
+	@@:
+
+align 4
+red_win:
+	call draw_window
+
+align 4
+still:
+	mcall SF_SYSTEM_GET,SSF_TIME_COUNT
+	mov ebx,[last_time]
+	add ebx,10 ;задержка
+	cmp ebx,eax
+	jge @f
+		mov ebx,eax
+	@@:
+	sub ebx,eax
+	mcall SF_WAIT_EVENT_TIMEOUT
+	cmp eax,0
+	jne @f
+		call timer_funct
+		jmp still
+	@@:
+
+	cmp al,EV_REDRAW
+	jz red_win
+	cmp al,EV_KEY
+	jz key
+	cmp al,EV_BUTTON
+	jz button
+	cmp al,EV_MOUSE
+	jne @f
+		mcall SF_THREAD_INFO,procinfo,-1
+		cmp ax,word[procinfo.window_stack_position]
+		jne @f ;окно не активно
+		call mouse
+	@@:
+	jmp still
+
+align 4
+mouse:
+        stdcall [option_box_mouse], opt_grlist1
+        stdcall [edit_box_mouse], editFileName
+        stdcall [edit_box_mouse], editCommand
+        stdcall [kmainmenu_dispatch_cursorevent], [port_menu] ;[main_menu]
+
+	push eax ebx ecx
+	mcall SF_MOUSE_GET,SSF_BUTTON_EXT
+	bt eax,8
+	jnc @f
+		;mouse l. but. press
+		call mouse_left_d
+		jmp .end_l
+	@@:
+	bt eax,16
+	jnc .end_l
+		;mouse l. but. up
+		call mouse_left_u
+		;jmp .end_l
+	.end_l:
+
+
+	call buf_get_mouse_coord
+	cmp eax,-1
+	je .end0
+		shl eax,1
+		sub eax,[buf_0.w]
+		sar eax,1
+		mov [mouse_prop_x],eax
+		mov ecx,ObjData
+		shl ebx,1
+		sub ebx,[buf_0.h]
+		sar ebx,1
+		mov [mouse_prop_y],ebx
+
+		mcall SF_MOUSE_GET,SSF_SCROLL_DATA
+		test ax,ax
+		jz .end0
+		finit
+		fld qword[zoom_plus]
+		fld1
+		fsubp
+		fld st0 ;for Y coord
+
+		;for X coord
+		fild dword[mouse_prop_x]
+		fmulp st1,st0
+
+		mov ebx,eax
+		test ax,0x8000
+		jnz .decr
+			;увеличение масштаба
+			fchs
+			fild dword[ecx+Figure.MCentrX] ;add old value
+			fmul qword[zoom_plus]
+			faddp
+
+			fld qword[ecx+Figure.MScale]
+			fmul qword[zoom_plus]
+			;if (Figure.MScale>16.0)
+			;...
+			jmp @f
+		.decr:
+			;уменьшение масштаба
+			fild dword[ecx+Figure.MCentrX] ;add old value
+			fdiv qword[zoom_plus]
+			faddp
+
+			fld qword[ecx+Figure.MScale]
+			fdiv qword[zoom_plus]
+			fld1
+			fcomp
+			fstsw ax
+			sahf
+			jbe @f
+				;if (Figure.MScale<1.0)
+				ffree st0
+				fincstp
+				ffree st0
+				fincstp
+				fldz ;default Figure.MCentrX
+				fld1 ;default Figure.MScale
+				mov dword[ecx+Figure.MCentrY],0
+		@@:
+		fstp qword[ecx+Figure.MScale]
+		fistp dword[ecx+Figure.MCentrX]
+
+		;for Y coord
+		fild dword[mouse_prop_y]
+		fmulp st1,st0
+		test bx,0x8000
+		jnz .decr_y
+			;увеличение масштаба
+			fild dword[ecx+Figure.MCentrY] ;add old value
+			fmul qword[zoom_plus]
+			faddp
+			jmp @f
+		.decr_y:
+			;уменьшение масштаба
+			fchs
+			fild dword[ecx+Figure.MCentrY] ;add old value
+			fdiv qword[zoom_plus]
+			faddp
+		@@:
+		fistp dword[ecx+Figure.MCentrY]
+
+		mov dword[offs_last_timer],0
+	.end0:
+
+	pop ecx ebx eax
+	ret
+
+;output:
+; eax - buffer coord X (если курсор за буфером -1)
+; ebx - buffer coord Y (если курсор за буфером -1)
+align 4
+proc buf_get_mouse_coord
+	mcall SF_MOUSE_GET,SSF_WINDOW_POSITION
+	cmp ax,word[buf_0.t]
+	jl .no_buf ;не попали в окно буфера по оси y
+	mov ebx,eax
+	shr ebx,16
+	cmp bx,word[buf_0.l]
+	jl .no_buf ;не попали в окно буфера по оси x
+
+	and eax,0xffff ;оставляем координату y
+	sub ax,word[buf_0.t]
+	cmp eax,[buf_0.h]
+	jg .no_buf
+	sub bx,word[buf_0.l]
+	cmp ebx,[buf_0.w]
+	jg .no_buf
+	xchg eax,ebx
+	jmp .end_f
+	.no_buf:
+		xor eax,eax
+		not eax
+		xor ebx,ebx
+		not ebx
+	.end_f:
+	ret
+endp
+
+align 4
+proc timer_funct uses eax ebx
+	mcall SF_SYSTEM_GET,SSF_TIME_COUNT
+	mov [last_time],eax
+
+	cmp dword[offs_last_timer],ObjData
+	je @f
+		mov dword[offs_last_timer],ObjData
+		stdcall draw_obj2d,ObjData
+		stdcall [buf2d_draw], buf_0
+	@@:
+	ret
+endp
+
+WINDOW_WIDTH  = 775
+WINDOW_HEIGHT = 445
+
+align 4
+draw_window:
+pushad
+	mcall SF_REDRAW,SSF_BEGIN_DRAW
+
+	; *** рисование главного окна (выполняется 1 раз при запуске) ***
+	mov edx,[sc.work]
+	or  edx,0x33000000
+	mov edi,caption
+        mcall SF_CREATE_WINDOW,(20 shl 16)+WINDOW_WIDTH,(20 shl 16)+WINDOW_HEIGHT
+
+	mov ecx,[ObjData.FigCount]
+	or ecx,ecx
+	jz .end0
+		mov eax,[ObjData.FigData]
+		xor edx,edx
+		.cycle0:
+			stdcall FigCalculateSizes,[eax+4*edx],0
+			inc edx
+			loop .cycle0
+		stdcall ObjCalculateScale,ObjData
+		mov dword[offs_last_timer],0
+		call timer_funct
+	.end0:
+
+	stdcall [edit_box_draw], editFileName
+	stdcall [edit_box_draw], editCommand
+
+        stdcall [option_box_draw], opt_grlist1
+        push   pb
+        call   [progressbar_draw]
+
+	; *** создание кнопок на панель ***
+	mcall SF_DEFINE_BUTTON,(731 shl 16)+20,(75 shl 16)+20,3, [sc.work_button]
+	mcall , (15 shl 16)+20,(27 shl 16)+20,4 ;restore
+	mcall ,(538 shl 16)+20,,5 ;connect
+	mcall ,(563 shl 16)+20,,6 ;close connect
+	mcall ,(437 shl 16)+86,(378 shl 16)+20,7 ;cancel
+	mcall ,(616 shl 16)+136,(378 shl 16)+20,8 ;run
+
+	; ***
+	mov ecx,[sc.work_text]
+        or ecx,0x80000000 ;0x81000000
+        textYcoord = 13;5
+        mcall SF_DRAW_TEXT,(15 shl 16)+textYcoord,,txt_preview
+        mcall ,(424 shl 16)+textYcoord,,txt_port
+	mov ecx,[sc.work_button_text]
+	or ecx,0x81000000
+	mcall ,(440 shl 16)+381,,txt_but_cancel
+	mcall ,(619 shl 16)+381,,txt_but_run
+
+	; *** рисование иконок на кнопках ***
+	mcall SF_PUT_IMAGE,[image_data_toolbar],(16 shl 16)+16,(733 shl 16)+77 ;icon open
+
+	add ebx,IMAGE_TOOLBAR_ICON_SIZE
+	mcall ,,,(17 shl 16)+29 ;restore scale
+	add ebx,IMAGE_TOOLBAR_ICON_SIZE
+	mcall ,,,(540 shl 16)+29 ;connect
+	add ebx,IMAGE_TOOLBAR_ICON_SIZE
+	mcall ,,,(565 shl 16)+29 ;close connect
+	;;add ebx,IMAGE_TOOLBAR_ICON_SIZE
+	;;mcall ,,,(439 shl 16)+380 ;cancel
+	add ebx,IMAGE_TOOLBAR_ICON_SIZE
+	mcall ,,,((638+97) shl 16)+380 ;run
+
+	stdcall [buf2d_draw], buf_0
+
+        ;delete port button, if it exist
+        mov edx, 0x80000008
+        mcall SF_DEFINE_BUTTON
+        ;draw button PORT
+        buttonPortX = 433
+        buttonPortY = 27 ;50
+        buttonPortTextXoffset = 5
+        mov esi, 0x00AABBCC       ;color button
+        mcall SF_DEFINE_BUTTON, buttonPortX*65536 + 95, buttonPortY*65536 + 20, 8
+        ;draw text for button PORT
+        mov     ebx, (buttonPortX+buttonPortTextXoffset) * 65536 + (buttonPortY+6)    ;(x, y)
+        mov     esi, 11
+        mcall SF_DRAW_TEXT,, 0xFFFFFF, sz_PortMenu
+        ;stdcall [kmainmenu_draw], [main_menu]
+        ;mov word[coord.x], 0
+        ;mov word[coord.y], 0
+        ;stdcall [ksubmenu_draw], [port_menu], coord
+
+	mcall SF_REDRAW,SSF_END_DRAW
+popad
+	ret
+
+align 4
+key:
+	mcall SF_GET_KEY
+
+        stdcall [edit_box_key], editFileName
+        stdcall [edit_box_key], editCommand
+
+	mov ecx,eax
+	mcall SF_KEYBOARD,SSF_GET_CONTROL_KEYS
+	bt eax,2 ;left Ctrl
+	jc .key_Ctrl
+	bt eax,3 ;right Ctrl
+	jc .key_Ctrl
+	jmp .end0
+	.key_Ctrl:
+		cmp ch,15 ;111 ;Ctrl+O
+		jne @f
+			call but_open_file
+		@@:
+	.end0:
+	jmp still
+
+align 4
+button:
+	mcall SF_GET_BUTTON
+
+	cmp ah,3
+	jne @f
+		call but_open_file
+		jmp still
+	@@:
+	cmp ah,4
+	jne @f
+		call but_restore_zoom
+		jmp still
+	@@:
+        cmp ah, 8
+        jne @f
+                push eax ebx ecx
+                mcall SF_THREAD_INFO, pi, -1 ;get window coord
+
+                mov eax, dword[pi+34]
+                add eax, buttonPortX + 5
+                mov word[coord.x], ax
+
+                mov eax, dword[pi+38]
+                add eax, buttonPortY + 42
+                mov word[coord.y], ax
+
+                stdcall [ksubmenu_draw], [port_menu], coord
+                pop ecx ebx eax
+        @@:
+	;cmp ah,5
+	;jne @f
+		;call but_...
+		;jmp still
+	;@@:
+	cmp ah,1
+	jne still
+.exit:
+	stdcall [buf2d_delete],buf_0
+	stdcall mem.Free,[image_data_toolbar]
+	stdcall mem.Free,[open_file_data]
+	mcall SF_TERMINATE_PROCESS
+
+
+
+align 4
+open_file_data dd 0 ;указатель на память для открытия файлов
+open_file_size dd 0 ;размер открытого файла
+
+align 4
+but_open_file:
+	copy_path open_dialog_name,communication_area_default_path,file_name,0
+	pushad
+	mov [OpenDialog_data.type],0
+	stdcall [OpenDialog_Start],OpenDialog_data
+	cmp [OpenDialog_data.status],2
+	je .end_open_file
+	;код при удачном открытии диалога
+	jmp .end0
+.no_dlg: ;если минуем диалог открытия файла
+		pushad
+		mov esi,openfile_path
+		stdcall str_len,esi
+		add esi,eax
+		@@: ;цикл для поиска начала имени файла
+			dec esi
+			cmp byte[esi],'/'
+			je @f
+			cmp byte[esi],0x5c ;'\'
+			je @f
+			cmp esi,openfile_path
+			jg @b
+		@@:
+		inc esi
+		stdcall [OpenDialog_Set_file_name],OpenDialog_data,esi ;копируем имя файла в диалог сохранения
+	.end0:
+        push eax ebx ecx edx    ;copy file name path from OpenDialog
+        mov eax, openfile_path
+        mov ebx, fileNameBuffer ;.data
+        mov ecx, 0
+      @@:
+        mov dl, byte[eax]
+        cmp dl, 0 ;byte[eax], 0
+        je @f
+        mov byte[ebx], dl
+        inc eax
+        inc ebx
+        inc ecx
+        jmp @b
+      @@:
+        mov byte[ebx], 0
+        mov dword[fileNameBuffer.size], ecx
+        mov dword[editFileName.size], ecx
+        mov dword[editFileName.pos], ecx
+        pop edx ecx ebx eax
+
+	mov [run_file_70.Function], SSF_GET_INFO
+	mov [run_file_70.Position], 0
+	mov [run_file_70.Flags], 0
+	mov dword[run_file_70.Count], 0
+	mov dword[run_file_70.Buffer], open_b
+	mov byte[run_file_70+20], 0
+	mov dword[run_file_70.FileName], openfile_path
+	mcall SF_FILE,run_file_70
+
+	mov ecx,dword[open_b+32] ;+32 qword: размер файла в байтах
+	inc ecx ;for text files
+	stdcall mem.ReAlloc,[open_file_data],ecx
+	mov [open_file_data],eax
+	dec ecx ;for text files
+	mov byte[eax+ecx],0 ;for text files
+
+	mov [run_file_70.Function], SSF_READ_FILE
+	mov [run_file_70.Position], 0
+	mov [run_file_70.Flags], 0
+	mov dword[run_file_70.Count], ecx
+	m2m dword[run_file_70.Buffer], dword[open_file_data]
+	mov byte[run_file_70+20], 0
+	mov dword[run_file_70.FileName], openfile_path
+	mcall SF_FILE,run_file_70 ;загружаем файл изображения
+	test eax,eax
+	jnz .end_open_file
+	cmp ebx,0xffffffff
+	je .end_open_file
+		mov [open_file_size],ebx
+		mcall SF_SET_CAPTION,1,openfile_path
+
+		stdcall FileInit,[open_file_data],[open_file_size]
+		stdcall [buf2d_clear], buf_0, [buf_0.color] ;чистим буфер
+		stdcall [buf2d_draw], buf_0 ;обновляем буфер на экране
+	.end_open_file:
+	popad
+	ret
+
+;output:
+; ecx - memory size for save file
+align 4
+proc get_file_save_size uses eax ebx edx esi
+	mov ecx,100 ;title
+	mov ebx,ObjData
+	add ecx,50 ;object
+	mov edx,[ebx+Object.FigCount]
+	or edx,edx
+	jz .cycle1end
+	mov esi,[ebx+Object.FigData]
+align 4
+	.cycle1: ; цикл по фигурам
+		add ecx,80 ;figure
+		mov eax,[esi]
+		or eax,eax
+		jz @f
+			mov eax,[eax+Figure.PoiCount]
+			imul eax,70
+			add ecx,eax ;points
+		@@:
+		add esi,4
+		dec edx
+		jnz .cycle1
+	.cycle1end:
+	ret
+endp
+
+align 4
+proc but_restore_zoom
+	finit
+	fld1
+	fstp qword[ObjData.MScale]
+	mov dword[ObjData.MCentrX],0
+	mov dword[ObjData.MCentrY],0
+	mov dword[offs_last_timer],0
+	ret
+endp
+
+;input:
+; buf - указатель на строку, число должно быть в 10 или 16 ричном виде
+;output:
+; eax - число
+align 4
+proc conv_str_to_int uses ebx ecx esi, buf:dword
+	xor eax,eax
+	xor ebx,ebx
+	mov esi,[buf]
+
+	;на случай если перед числом находятся пробелы
+	@@:
+	cmp byte[esi],' '
+	jne @f
+		inc esi
+		jmp @b
+	@@:
+
+	;определение отрицательных чисел
+	xor ecx,ecx
+	inc ecx
+	cmp byte[esi],'-'
+	jne @f
+		dec ecx
+		inc esi
+	@@:
+
+	cmp word[esi],'0x'
+	je .load_digit_16
+
+	.load_digit_10: ;считывание 10-тичных цифр
+		mov bl,byte[esi]
+		cmp bl,'0'
+		jl @f
+		cmp bl,'9'
+		jg @f
+			sub bl,'0'
+			imul eax,10
+			add eax,ebx
+			inc esi
+			jmp .load_digit_10
+	jmp @f
+
+	.load_digit_16: ;считывание 16-ричных цифр
+		add esi,2
+	.cycle_16:
+		mov bl,byte[esi]
+		cmp bl,'0'
+		jl @f
+		cmp bl,'f'
+		jg @f
+		cmp bl,'9'
+		jle .us1
+			cmp bl,'A'
+			jl @f ;отсеиваем символы >'9' и <'A'
+		.us1: ;составное условие
+		cmp bl,'F'
+		jle .us2
+			cmp bl,'a'
+			jl @f ;отсеиваем символы >'F' и <'a'
+			sub bl,32 ;переводим символы в верхний регистр, для упрощения их последущей обработки
+		.us2: ;составное условие
+			sub bl,'0'
+			cmp bl,9
+			jle .cor1
+				sub bl,7 ;convert 'A' to '10'
+			.cor1:
+			shl eax,4
+			add eax,ebx
+			inc esi
+			jmp .cycle_16
+	@@:
+	or ecx,ecx ;если число отрицательное
+	jnz @f
+		sub ecx,eax
+		mov eax,ecx
+	@@:
+	ret
+endp
+
+
+;данные для диалога открытия файлов
+align 4
+OpenDialog_data:
+.type			dd 0 ;0 - открыть, 1 - сохранить, 2 - выбрать дтректорию
+.procinfo		dd procinfo	;+4
+.com_area_name		dd communication_area_name	;+8
+.com_area		dd 0	;+12
+.opendir_path		dd plugin_path	;+16
+.dir_default_path	dd default_dir ;+20
+.start_path		dd file_name ;+24 путь к диалогу открытия файлов
+.draw_window		dd draw_window	;+28
+.status 		dd 0	;+32
+.openfile_path		dd openfile_path	;+36 путь к открываемому файлу
+.filename_area		dd filename_area	;+40
+.filter_area		dd Filter
+.x:
+.x_size 		dw 420 ;+48 ; Window X size
+.x_start		dw 10 ;+50 ; Window X position
+.y:
+.y_size 		dw 320 ;+52 ; Window y size
+.y_start		dw 10 ;+54 ; Window Y position
+
+default_dir db '/sys',0
+
+communication_area_name:
+	db 'FFFFFFFF_open_dialog',0
+open_dialog_name:
+	db 'opendial',0
+communication_area_default_path:
+	db '/sys/File managers/',0
+
+Filter:
+dd Filter.end - Filter ;.1
+.1:
+db 'NC',0
+db 'PNG',0
+.end:
+db 0
+
+
+;[
+;for test
+main_menu dd 0
+port_menu dd 0
+
+sz_PortMenu  db 'COM 12     ',0
+sz_COMport   db 'COM port 12',0
+sz_USBport   db 'USB port   ',0
+sz_OTHERport db 'Other port ',0
+
+coord:
+  .x dw 100
+  .y dw 200
+;]
+
+align 4
+system_dir_0 db '/sys/lib/'
+lib_name_0 db 'proc_lib.obj',0
+system_dir_1 db '/sys/lib/'
+lib_name_1 db 'libimg.obj',0
+system_dir_2 db '/sys/lib/'
+lib_name_2 db 'buf2d.obj',0
+system_dir_3 db '/sys/lib/'
+lib_name_3 db 'box_lib.obj',0
+system_dir_4 db '/sys/lib/'
+lib_name_4 db 'kmenu.obj',0
+
+align 4
+l_libs_start:
+	lib_0 l_libs lib_name_0, file_name, system_dir_0, import_proclib
+	lib_1 l_libs lib_name_1, file_name, system_dir_1, import_libimg
+	lib_2 l_libs lib_name_2, file_name, system_dir_2, import_buf2d
+	lib_3 l_libs lib_name_3, file_name, system_dir_3, import_box_lib
+	lib_4 l_libs lib_name_4, file_name, system_dir_4, import_libkmenu
+l_libs_end:
+
+
+align 4
+import_proclib:
+	OpenDialog_Init dd aOpenDialog_Init
+	OpenDialog_Start dd aOpenDialog_Start
+	OpenDialog_Set_file_name dd aOpenDialog_Set_file_name
+	;OpenDialog_Set_file_ext dd aOpenDialog_Set_file_ext
+dd 0,0
+	aOpenDialog_Init db 'OpenDialog_init',0
+	aOpenDialog_Start db 'OpenDialog_start',0
+	aOpenDialog_Set_file_name db 'OpenDialog_set_file_name',0
+	;aOpenDialog_Set_file_ext db 'OpenDialog_set_file_ext',0
+
+include '../../develop/libraries/libs-dev/libimg/import.inc'
+include '../../develop/libraries/buf2d/import.inc'
+include '../../develop/libraries/box_lib/import.inc'
+
+align 4
+import_libkmenu:
+        kmenu_init      dd akmenu_init
+        kmainmenu_draw  dd akmainmenu_draw
+        kmainmenu_dispatch_cursorevent dd akmainmenu_dispatch_cursorevent
+        ksubmenu_new    dd aksubmenu_new
+        ksubmenu_delete dd aksubmenu_delete
+        ksubmenu_draw   dd aksubmenu_draw
+        ksubmenu_add    dd aksubmenu_add
+        kmenuitem_new   dd akmenuitem_new
+        kmenuitem_delete dd akmenuitem_delete
+        kmenuitem_draw  dd akmenuitem_draw
+dd 0,0
+        akmenu_init     db 'kmenu_init',0
+        akmainmenu_draw db 'kmainmenu_draw',0
+        akmainmenu_dispatch_cursorevent db 'kmainmenu_dispatch_cursorevent',0
+        aksubmenu_new   db 'ksubmenu_new',0
+        aksubmenu_delete db 'ksubmenu_delete',0
+        aksubmenu_draw  db 'ksubmenu_draw',0
+        aksubmenu_add   db 'ksubmenu_add',0
+        akmenuitem_new  db 'kmenuitem_new',0
+        akmenuitem_delete db 'kmenuitem_delete',0
+        akmenuitem_draw  db 'kmenuitem_draw',0
+
+button_press  dd 0     ;for kmenu
+
+align 4
+mouse_dd dd 0
+last_time dd 0
+
+align 16
+sc system_colors
+
+align 16
+procinfo process_information
+
+align 4
+buf_0: dd 0 ;указатель на буфер изображения
+.l: dw 15 ;+4 left
+.t: dw 50 ;+6 top
+.w: dd 384 ;+8 w
+.h: dd 350 ;+12 h
+.color: dd 0xffffd0 ;+16 color
+	db 24 ;+20 bit in pixel
+
+align 4
+buf_1:
+	dd 0 ;указатель на буфер изображения
+	dd 0 ;+4 left,top
+.w: dd 0
+.h: dd 0,0,24 ;+12 color,bit in pixel
+
+font_h dd 0 ;высота шрифта
+
+;input:
+; eax - число
+; edi - буфер для строки
+; len - длинна буфера
+;output:
+align 4
+proc convert_int_to_str uses eax ecx edx edi esi, len:dword
+	mov esi,[len]
+	add esi,edi
+	dec esi
+	call .str
+	ret
+endp
+
+align 4
+.str:
+	mov ecx,10
+	cmp eax,ecx
+	jb @f
+		xor edx,edx
+		div ecx
+		push edx
+		;dec edi  ;смещение необходимое для записи с конца строки
+		call .str
+		pop eax
+	@@:
+	cmp edi,esi
+	jge @f
+		or al,0x30
+		stosb
+		mov byte[edi],0 ;в конец строки ставим 0, что-бы не вылазил мусор
+	@@:
+	ret
+
+align 4
+proc mem_copy uses ecx esi edi, destination:dword, source:dword, len:dword
+	cld
+	mov esi, [source]
+	mov edi, [destination]
+	mov ecx, [len]
+	rep movsb
+	ret
+endp
+
+edMaxSize = 511
+edMax = 0 ;max, size, pos
+
+align 4
+editFileName  edit_box 270,450,78, 0xffffff, 0x6a9480, 0, 0xAABBCC, 0, edMaxSize, fileNameBuffer.data, mouse_dd, 0, edMax, edMax
+editCommand   edit_box 150,450,121, 0xffffff, 0x6a9480, 0, 0xAABBCC, 0, edMaxSize, commandBuffer.data, mouse_dd, 0, edMax, edMax
+
+opt1 option_box opt_gr1, 433,64, 6,12,0xd0d0ff, 0xff, 0x80ff,txt_filename,txt_filename.end-txt_filename
+opt2 option_box opt_gr1, 433,107,6,12,0xd0d0ff, 0xff, 0x80ff,txt_command,txt_command.end-txt_command
+opt_gr1 dd opt1
+align 4
+opt_grlist1 dd opt1,opt2,0 ;end option group
+
+pb:
+.value          dd 0
+.left           dd 0
+.top            dd 0
+.width          dd 0
+.height         dd 0
+.style          dd 0
+.min            dd 0
+.max            dd 0
+.back_color     dd 0
+.progress_color dd 0
+.frame_color    dd 0
+
+fileNameBuffer:
+.data: rb 512
+.size: rd 1
+fileNameBufferEnd:
+
+commandBuffer:
+.data: rb 512
+.size: rd 1
+commandBufferEnd:
+
+align 16
+i_end:
+	rb 2048
+thread_coords:
+	rb 2048
+thread_scale:
+	rb 2048
+thread_n_file:
+	rb 2048
+stacktop:
+	sys_path rb 1024
+	file_name rb 2048
+	plugin_path rb 4096
+	openfile_path rb 4096
+	filename_area rb 256
+	pi rb 1024
+mem:
